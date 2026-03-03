@@ -3,10 +3,14 @@ import { Repeat2, Heart, Search, Plus, Users, Rocket, X, Tag, FileText } from "l
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
-import { useFeed, useFollowRequests, useUserCommunities, useLaunches, useCreatePost, useCurrentUser, useSearchUsers, useLikePost, useUnlikePost, useRepostPost, useTags, useAcceptFollow, useDeclineFollow } from "@/lib/api";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useFeed, useUserCommunities, useCreatePost, useCurrentUser, useSearchUsers, useLikePost, useUnlikePost, useRepostPost, useTags } from "@/lib/api";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useSignals } from "@/hooks/useSignals";
+import { timeAgo } from "@/lib/timeAgo";
+import type { Signal } from "@/types/signal";
 
 export const Dashboard = (): JSX.Element => {
   const [, setLocation] = useLocation();
@@ -22,9 +26,38 @@ export const Dashboard = (): JSX.Element => {
   const { data: currentUser } = useCurrentUser();
   const { data: availableTags = [] } = useTags();
   const { data: feed = [], isLoading: feedLoading } = useFeed();
-  const { data: followRequests = [] } = useFollowRequests();
   const { data: rawCommunities = [] } = useUserCommunities();
-  const { data: launches = [] } = useLaunches();
+  const { data: trendingTools = [], isLoading: toolsLoading, error: toolsError } = useSignals({ type: "tool", limit: 10 });
+
+  const {
+    data: opportunityRadar,
+    isLoading: opportunitiesLoading,
+    error: opportunitiesError,
+  } = useQuery<{ newSinceLastVisit: (Signal & { isFallback?: boolean })[]; recommended: Signal[] }>({
+    queryKey: ["opportunity-radar", 10],
+    queryFn: async () => {
+      const response = await fetch("/api/opportunity-radar?limit=10", { credentials: "include" });
+      if (!response.ok) {
+        throw new Error("Failed to load opportunity radar");
+      }
+
+      const payload = (await response.json()) as {
+        newSinceLastVisit?: (Signal & { isFallback?: boolean })[];
+        recommended?: Signal[];
+      };
+
+      return {
+        newSinceLastVisit: payload.newSinceLastVisit ?? [],
+        recommended: payload.recommended ?? [],
+      };
+    },
+  });
+
+  const sortedOpportunitySignals = useMemo(
+    () => [...(opportunityRadar?.newSinceLastVisit ?? [])].sort((a, b) => b.relevanceScore - a.relevanceScore),
+    [opportunityRadar],
+  );
+
   
   // Deduplicate communities by ID
   const communities = rawCommunities.filter((community: any, index: number, self: any[]) =>
@@ -35,8 +68,6 @@ export const Dashboard = (): JSX.Element => {
   const likePost = useLikePost();
   const unlikePost = useUnlikePost();
   const repostPost = useRepostPost();
-  const acceptFollow = useAcceptFollow();
-  const declineFollow = useDeclineFollow();
 
   const handleCreatePost = async () => {
     if (!newPostContent.trim() || selectedPostTags.length === 0) return;
@@ -142,88 +173,106 @@ export const Dashboard = (): JSX.Element => {
       <div className="flex-1 flex flex-col lg:flex-row pb-20">
         {/* Left Sidebar - Hidden on mobile, shown on large screens */}
         <aside className="hidden lg:block w-64 p-4 space-y-6">
-          {/* Follow Requests */}
+          {/* Opportunity Radar */}
           <div className="bg-[#2a2a2a] rounded-lg p-4">
-            <h3 className="text-white font-semibold mb-3" data-testid="text-follow-requests-title">Follow requests</h3>
-            {followRequests.length === 0 ? (
-              <p className="text-gray-400 text-sm" data-testid="text-no-requests">No pending requests</p>
-            ) : (
-              <div className="space-y-3">
-                {followRequests.map((request: any) => (
-                  <div key={request.id} className="p-2 bg-[#3a3a3a] rounded-lg" data-testid={`card-follow-request-${request.id}`}>
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center overflow-hidden">
-                        {request.follower.avatarUrl ? (
-                          <img src={request.follower.avatarUrl} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <Users className="w-5 h-5 text-gray-400" />
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-white text-sm truncate" data-testid={`text-request-name-${request.id}`}>{request.follower.displayName || request.follower.username}</p>
-                        <p className="text-gray-400 text-xs truncate">@{request.follower.username}</p>
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        className="flex-1 bg-teal-700 hover:bg-teal-600 text-white"
-                        onClick={() => acceptFollow.mutate(request.id)}
-                        disabled={acceptFollow.isPending}
-                        data-testid={`button-accept-${request.id}`}
-                      >
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="flex-1 border-gray-600 text-gray-300"
-                        onClick={() => declineFollow.mutate(request.id)}
-                        disabled={declineFollow.isPending}
-                        data-testid={`button-decline-${request.id}`}
-                      >
-                        Decline
-                      </Button>
+            <h3 className="text-white font-semibold mb-1" data-testid="text-opportunity-radar-title">Opportunity Radar</h3>
+            <p className="text-gray-500 text-xs mb-3" data-testid="text-new-since-last-visit-label">New Since Your Last Visit</p>
+            {opportunitiesLoading ? (
+              <div className="space-y-3" data-testid="loading-opportunity-radar">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="flex items-center gap-3 animate-pulse">
+                    <div className="w-10 h-10 rounded-full bg-gray-700" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-2/3 bg-gray-700 rounded" />
+                      <div className="h-2 w-1/2 bg-gray-700 rounded" />
                     </div>
                   </div>
+                ))}
+              </div>
+            ) : opportunitiesError ? (
+              <div className="text-center py-4" data-testid="error-opportunity-radar">
+                <Users className="w-8 h-8 text-red-400 mx-auto mb-2" />
+                <p className="text-red-300 text-sm">Could not load opportunities.</p>
+                <p className="text-gray-500 text-xs">Please try again later.</p>
+              </div>
+            ) : sortedOpportunitySignals.length === 0 ? (
+              <div className="text-center py-4" data-testid="empty-opportunity-radar">
+                <Users className="w-8 h-8 text-gray-500 mx-auto mb-2" />
+                <p className="text-gray-400 text-sm">No matching opportunities yet</p>
+                <p className="text-gray-500 text-xs">Try adding role tags to your profile.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {sortedOpportunitySignals.slice(0, 3).map((signal) => (
+                  <a
+                    key={signal.id}
+                    href={signal.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3 cursor-pointer hover:bg-[#3a3a3a] rounded p-1 -m-1"
+                    data-testid={`card-opportunity-${signal.id}`}
+                  >
+                    <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center">
+                      <Users className="w-5 h-5 text-gray-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-white text-sm truncate" data-testid={`text-opportunity-title-${signal.id}`}>{signal.title}</p>
+                      <p className="text-gray-400 text-xs truncate">{signal.source} • Updated {timeAgo(signal.fetchedAt)} ago</p>
+                      <p className="text-gray-500 text-[11px] truncate">{signal.tags?.skills?.[0] || signal.tags?.roles?.[0] || "role match"}{signal.isFallback ? " • fallback" : ""}</p>
+                    </div>
+                  </a>
                 ))}
               </div>
             )}
           </div>
 
-          {/* Exciting Launches */}
+          {/* Trending Tools */}
           <div className="bg-[#2a2a2a] rounded-lg p-4">
-            <h3 className="text-white font-semibold mb-3" data-testid="text-launches-title">Exciting launches</h3>
-            {launches.length === 0 ? (
-              <div className="text-center py-4">
+            <h3 className="text-white font-semibold mb-3" data-testid="text-trending-tools-title">Trending tools</h3>
+            {toolsLoading ? (
+              <div className="space-y-3" data-testid="loading-trending-tools">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="flex items-center gap-3 animate-pulse">
+                    <div className="w-10 h-10 rounded-full bg-gray-700" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-2/3 bg-gray-700 rounded" />
+                      <div className="h-2 w-1/2 bg-gray-700 rounded" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : toolsError ? (
+              <div className="text-center py-4" data-testid="error-trending-tools">
+                <Rocket className="w-8 h-8 text-red-400 mx-auto mb-2" />
+                <p className="text-red-300 text-sm">Could not load trending tools.</p>
+                <p className="text-gray-500 text-xs">Please try again later.</p>
+              </div>
+            ) : trendingTools.length === 0 ? (
+              <div className="text-center py-4" data-testid="empty-trending-tools">
                 <Rocket className="w-8 h-8 text-gray-500 mx-auto mb-2" />
-                <p className="text-gray-400 text-sm" data-testid="text-no-launches">No launches yet</p>
-                <p className="text-gray-500 text-xs">Be the first to launch!</p>
+                <p className="text-gray-400 text-sm">No trending tools yet</p>
+                <p className="text-gray-500 text-xs">Check back soon.</p>
               </div>
             ) : (
               <div className="space-y-3">
-                {launches.slice(0, 3).map((launch: any) => (
-                  <Link key={launch.id} href={`/launches/${launch.id}`}>
-                    <div className="flex items-center gap-3 cursor-pointer hover:bg-[#3a3a3a] rounded p-1 -m-1" data-testid={`card-launch-${launch.id}`}>
-                      <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center overflow-hidden">
-                        {launch.logoUrl ? (
-                          <img src={launch.logoUrl} alt="" className="w-full h-full object-cover" />
-                        ) : (
-                          <Rocket className="w-5 h-5 text-gray-400" />
-                        )}
-                      </div>
-                      <div>
-                        <p className="text-white text-sm" data-testid={`text-launch-name-${launch.id}`}>{launch.name}</p>
-                        <p className="text-gray-400 text-xs">{launch.tagline}</p>
-                      </div>
+                {trendingTools.map((tool) => (
+                  <a
+                    key={tool.id}
+                    href={tool.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3 cursor-pointer hover:bg-[#3a3a3a] rounded p-1 -m-1"
+                    data-testid={`card-tool-${tool.id}`}
+                  >
+                    <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center overflow-hidden">
+                      <Rocket className="w-5 h-5 text-gray-400" />
                     </div>
-                  </Link>
+                    <div className="min-w-0">
+                      <p className="text-white text-sm truncate" data-testid={`text-tool-title-${tool.id}`}>{tool.title}</p>
+                      <p className="text-gray-400 text-xs truncate">{tool.source} • Updated {timeAgo(tool.fetchedAt)} ago</p>
+                    </div>
+                  </a>
                 ))}
-                {launches.length > 3 && (
-                  <Link href="/launches">
-                    <button className="text-gray-400 text-sm hover:text-white" data-testid="button-see-more-launches">See more</button>
-                  </Link>
-                )}
               </div>
             )}
           </div>

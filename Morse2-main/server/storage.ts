@@ -705,13 +705,13 @@ export class DatabaseStorage implements IStorage {
       ...userComments.map(c => ({
         id: c.comment.id,
         type: "comment",
-        description: `commented on ${c.postAuthor.displayName || c.postAuthor.username}'s post`,
+        description: `added perspective to ${c.postAuthor.displayName || c.postAuthor.username}'s update`,
         createdAt: c.comment.createdAt
       })),
       ...userLikes.map(l => ({
         id: l.like.id,
         type: "like",
-        description: `liked ${l.postAuthor.displayName || l.postAuthor.username}'s post`,
+        description: `endorsed ${l.postAuthor.displayName || l.postAuthor.username}'s update`,
         createdAt: l.like.createdAt
       }))
     ];

@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, timestamp, boolean, integer } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, boolean, integer, uuid, jsonb, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -13,6 +13,7 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   city: text("city"),
   onboardingComplete: boolean("onboarding_complete").default(false),
+  lastSeenAt: timestamp("last_seen_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -208,6 +209,24 @@ export const broadcastRecipients = pgTable("broadcast_recipients", {
   read: boolean("read").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// Signals - intelligence feed entities
+export const signals = pgTable("signals", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  source: text("source").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  tags: jsonb("tags").notNull().default(sql`'{}'::jsonb`),
+  relevanceScore: integer("relevance_score").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  fetchedAt: timestamp("fetched_at").defaultNow(),
+}, (table) => ({
+  signalsTypeIdx: index("signals_type_idx").on(table.type),
+  signalsTagsGinIdx: index("signals_tags_gin_idx").using("gin", table.tags),
+  signalsCreatedAtIdx: index("signals_created_at_desc_idx").on(table.createdAt),
+}));
 
 // Relations - defined after all tables are declared
 export const usersRelations = relations(users, ({ many }) => ({

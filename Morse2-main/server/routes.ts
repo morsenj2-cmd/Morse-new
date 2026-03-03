@@ -5,6 +5,11 @@ import { clerkClient, clerkMiddleware, requireAuth, getAuth } from "@clerk/expre
 import multer from "multer";
 import path from "path";
 import fs from "fs";
+import { db } from "./db";
+import { signals } from "@shared/schema";
+import { desc, eq, sql } from "drizzle-orm";
+import { normalizeRole } from "./lib/tagNormalizer";
+import { getOpportunityRadar, updateUserLastSeen } from "./services/opportunityService";
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -122,6 +127,91 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { name, description } = req.body;
       const tag = await storage.createTag({ name, description });
       res.json(tag);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/signals", async (req: Request, res: Response) => {
+    try {
+      const type = typeof req.query.type === "string" ? req.query.type.trim() : "";
+      const role = typeof req.query.role === "string" ? req.query.role.trim() : "";
+      const limitRaw = Number(req.query.limit);
+      const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.floor(limitRaw), 1), 100) : 20;
+
+      const normalizedRole = role ? normalizeRole(role) : "";
+      const roleOverlapScore = normalizedRole
+        ? sql<number>`CASE WHEN (${signals.tags} -> 'roles') ? ${normalizedRole} THEN 1 ELSE 0 END`
+        : sql<number>`0`;
+
+      const baseQuery = db
+        .select({
+          id: signals.id,
+          type: signals.type,
+          title: signals.title,
+          description: signals.description,
+          source: signals.source,
+          sourceUrl: signals.sourceUrl,
+          tags: signals.tags,
+          relevanceScore: signals.relevanceScore,
+          createdAt: signals.createdAt,
+          fetchedAt: signals.fetchedAt,
+          roleOverlapScore,
+        })
+        .from(signals);
+
+      const orderedQuery = (type ? baseQuery.where(eq(signals.type, type)) : baseQuery)
+        .orderBy(
+          normalizedRole ? desc(roleOverlapScore) : desc(signals.relevanceScore),
+          desc(signals.relevanceScore),
+          desc(signals.createdAt),
+        )
+        .limit(limit);
+
+      const rows = await orderedQuery;
+
+      res.json({
+        items: rows.map((row) => ({
+          id: row.id,
+          type: row.type,
+          title: row.title,
+          description: row.description,
+          source: row.source,
+          sourceUrl: row.sourceUrl,
+          tags: row.tags,
+          relevanceScore: row.relevanceScore,
+          createdAt: row.createdAt,
+          fetchedAt: row.fetchedAt,
+          roleOverlapScore: row.roleOverlapScore,
+        })),
+      });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+
+  app.get("/api/opportunity-radar", requireAuth(), async (req: Request, res: Response) => {
+    try {
+      const { userId } = getAuth(req);
+      if (!userId) return res.status(401).json({ message: "Unauthorized" });
+
+      const user = await storage.getUserByClerkId(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      const limitRaw = Number(req.query.limit);
+      const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.floor(limitRaw), 1), 20) : 10;
+
+      const radar = await getOpportunityRadar(user.id, limit);
+
+      void updateUserLastSeen(user.id).catch((error) => {
+        console.error("Failed updating user last_seen_at", { userId: user.id, error });
+      });
+
+      res.json({
+        newSinceLastVisit: radar.newSinceLastVisit ?? [],
+        recommended: radar.recommended ?? [],
+      });
     } catch (error: any) {
       res.status(500).json({ message: error.message });
     }

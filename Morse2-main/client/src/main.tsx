@@ -1,8 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useCallback } from "react";
 import { ClerkProvider } from "@clerk/clerk-react";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundary, RecoverableErrorBoundary } from "@/components/ErrorBoundary";
 import { ClerkAvailableContext } from "@/lib/clerk-context";
+import { queryClient } from "@/lib/queryClient";
 import App from "./App";
 import "./index.css";
 
@@ -88,7 +90,9 @@ function Root() {
       <ClerkAvailableContext.Provider value={true}>
         <RecoverableErrorBoundary onRecover={disableClerk}>
           <ClerkProvider publishableKey={PUBLISHABLE_KEY}>
-            <App />
+            <QueryClientProvider client={queryClient}>
+              <App />
+            </QueryClientProvider>
           </ClerkProvider>
         </RecoverableErrorBoundary>
       </ClerkAvailableContext.Provider>
@@ -98,7 +102,9 @@ function Root() {
   return (
     <ClerkAvailableContext.Provider value={false}>
       <ErrorBoundary>
-        <App />
+        <QueryClientProvider client={queryClient}>
+          <App />
+        </QueryClientProvider>
       </ErrorBoundary>
     </ClerkAvailableContext.Provider>
   );

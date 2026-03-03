@@ -9,6 +9,7 @@ import AuthGate from "../AuthGate";
 const MIN_TAGS = 5;
 const MAX_TAGS = 5;
 
+// TODO(signals): replace with server-driven location catalog when location-signals endpoint is available.
 const INDIAN_CITIES = [
   "Mumbai, Maharashtra", "Delhi, NCR", "Bangalore, Karnataka", "Hyderabad, Telangana", "Chennai, Tamil Nadu",
   "Kolkata, West Bengal", "Pune, Maharashtra", "Ahmedabad, Gujarat", "Jaipur, Rajasthan", "Lucknow, Uttar Pradesh",
