@@ -1,5 +1,5 @@
 import { Link, useParams } from "wouter";
-import { MessageSquare, Users, UserPlus, Mail, Heart, Activity, Check, Clock } from "lucide-react";
+import { MessageSquare, Users, UserPlus, Mail, Activity, Check, Clock } from "lucide-react";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -196,23 +196,19 @@ export const UserProfilePage = (): JSX.Element => {
           {/* User's Activity */}
           <div className="bg-[#2a2a2a] rounded-lg p-4 border border-gray-700">
             <h2 className="text-white text-lg font-semibold mb-4 text-center bg-[#3a3a3a] rounded py-2" data-testid="text-activity-title">
-              {displayName}'s Activity
+              Signal Timeline
             </h2>
             {userActivity.length === 0 ? (
               <div className="text-center py-8">
                 <Activity className="w-8 h-8 text-gray-500 mx-auto mb-2" />
-                <p className="text-gray-400" data-testid="text-no-activity">No activity yet</p>
+                <p className="text-gray-400" data-testid="text-no-activity">No signal updates yet</p>
               </div>
             ) : (
               <div className="space-y-3">
                 {userActivity.slice(0, 5).map((activity: any, index: number) => (
                   <div key={activity.id} className="bg-[#d4c5b0] rounded-lg p-4 flex items-center gap-3" data-testid={`card-activity-${index}`}>
                     <div className="w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center">
-                      {activity.type === "like" ? (
-                        <Heart className="w-4 h-4 text-red-400" />
-                      ) : (
-                        <MessageSquare className="w-4 h-4 text-blue-400" />
-                      )}
+                      <Activity className="w-4 h-4 text-blue-400" />
                     </div>
                     <p className="text-gray-800 text-sm">{displayName} {activity.description}</p>
                   </div>

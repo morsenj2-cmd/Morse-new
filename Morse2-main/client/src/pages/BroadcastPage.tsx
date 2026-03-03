@@ -1,13 +1,15 @@
 import { Link } from "wouter";
-import { Users, Send, X } from "lucide-react";
+import { Users, Send, X, Rocket } from "lucide-react";
 import { BottomNav } from "@/components/BottomNav";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useState, useMemo } from "react";
-import { useFollowRequests, useUserCommunities, useLaunches, useTags, useSendBroadcast } from "@/lib/api";
+import { useFollowRequests, useUserCommunities, useTags, useSendBroadcast } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useSignals } from "@/hooks/useSignals";
+import { timeAgo } from "@/lib/timeAgo";
 
 export const BroadcastPage = (): JSX.Element => {
   const [message, setMessage] = useState("");
@@ -21,10 +23,15 @@ export const BroadcastPage = (): JSX.Element => {
   
   const { data: followRequests = [] } = useFollowRequests();
   const { data: communities = [] } = useUserCommunities();
-  const { data: launches = [] } = useLaunches();
+  const { data: startupSignals = [], isLoading: startupsLoading } = useSignals({ type: "startup", limit: 10 });
   const { data: tags = [] } = useTags();
   const sendBroadcast = useSendBroadcast();
   const { toast } = useToast();
+
+  const sortedStartupSignals = useMemo(
+    () => [...startupSignals].sort((a, b) => b.relevanceScore - a.relevanceScore),
+    [startupSignals],
+  );
 
   const handleSendBroadcast = () => {
     if (!message.trim()) {
@@ -58,7 +65,8 @@ export const BroadcastPage = (): JSX.Element => {
     );
   };
 
-  const cities = [
+  // TODO(signals): replace with server-driven location catalog when location-signals endpoint is available.
+const cities = [
     "Mumbai, Maharashtra", "Delhi, NCR", "Bangalore, Karnataka", "Hyderabad, Telangana", "Chennai, Tamil Nadu",
     "Kolkata, West Bengal", "Pune, Maharashtra", "Ahmedabad, Gujarat", "Jaipur, Rajasthan", "Lucknow, Uttar Pradesh",
     "Kochi, Kerala", "Chandigarh, Punjab", "Indore, Madhya Pradesh", "Coimbatore, Tamil Nadu", "Nagpur, Maharashtra",
@@ -144,23 +152,41 @@ export const BroadcastPage = (): JSX.Element => {
           </div>
 
           <div className="bg-[#2a2a2a] rounded-lg p-4">
-            <h3 className="text-white font-semibold mb-3" data-testid="text-launches-title">Exciting launches</h3>
-            {launches.length === 0 ? (
-              <p className="text-gray-400 text-sm" data-testid="text-no-launches">No launches yet</p>
-            ) : (
-              <div className="space-y-3">
-                {launches.slice(0, 3).map((launch: any) => (
-                  <div key={launch.id} className="flex items-center gap-3" data-testid={`card-launch-${launch.id}`}>
-                    <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center">
-                      <Users className="w-5 h-5 text-gray-400" />
-                    </div>
-                    <div>
-                      <p className="text-white text-sm" data-testid={`text-launch-name-${launch.id}`}>{launch.name}</p>
-                      <p className="text-gray-400 text-xs">{launch.tagline}</p>
+            <h3 className="text-white font-semibold mb-3" data-testid="text-emerging-startups-title">Emerging startups</h3>
+            {startupsLoading ? (
+              <div className="space-y-3" data-testid="loading-emerging-startups">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="flex items-center gap-3 animate-pulse">
+                    <div className="w-10 h-10 rounded-full bg-gray-700" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3 w-2/3 bg-gray-700 rounded" />
+                      <div className="h-2 w-1/2 bg-gray-700 rounded" />
                     </div>
                   </div>
                 ))}
-                <button className="text-gray-400 text-sm hover:text-white" data-testid="button-see-more-launches">See more</button>
+              </div>
+            ) : sortedStartupSignals.length === 0 ? (
+              <p className="text-gray-400 text-sm" data-testid="empty-emerging-startups">No emerging startups yet</p>
+            ) : (
+              <div className="space-y-3">
+                {sortedStartupSignals.slice(0, 3).map((startup) => (
+                  <a
+                    key={startup.id}
+                    href={startup.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-3"
+                    data-testid={`card-startup-${startup.id}`}
+                  >
+                    <div className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center">
+                      <Rocket className="w-5 h-5 text-gray-400" />
+                    </div>
+                    <div>
+                      <p className="text-white text-sm" data-testid={`text-startup-name-${startup.id}`}>{startup.title}</p>
+                      <p className="text-gray-400 text-xs">{startup.source} • Updated {timeAgo(startup.fetchedAt)} ago</p>
+                    </div>
+                  </a>
+                ))}
               </div>
             )}
           </div>

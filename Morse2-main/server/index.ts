@@ -8,6 +8,7 @@ import { setupVite, serveStatic, log } from "./vite";
 import { seedTagsIfEmpty } from "./storage";
 import { pool } from "./db";
 import path from "path";
+import "./jobs/scheduler";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 

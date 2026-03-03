@@ -258,15 +258,15 @@ export const ProfilePage = (): JSX.Element => {
             )}
           </div>
 
-          {/* Your Activity */}
+          {/* Signal Timeline */}
           <div className="bg-[#2a2a2a] rounded-lg p-3 sm:p-4 border border-gray-700">
             <h2 className="text-white text-base sm:text-lg font-semibold mb-3 sm:mb-4 text-center bg-[#3a3a3a] rounded py-2" data-testid="text-activity-title">
-              Your Activity
+              Signal Timeline
             </h2>
             {activity.length === 0 ? (
               <div className="text-center py-8">
                 <MessageSquare className="w-8 h-8 text-gray-500 mx-auto mb-2" />
-                <p className="text-gray-400" data-testid="text-no-activity">No activity yet</p>
+                <p className="text-gray-400" data-testid="text-no-activity">No signal updates yet</p>
               </div>
             ) : (
               <div className="space-y-3">
